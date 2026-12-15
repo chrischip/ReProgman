@@ -551,7 +551,16 @@ public partial class MainWindow : Window
     /// per-user / machine-wide pair, with the user's own folder first so that a
     /// privately installed application wins over the system copy.
     /// </summary>
-    private static string[] StartMenuRoots => OperatingSystem.IsMacOS()
+    private static string[] StartMenuRoots => OperatingSystem.IsLinux()
+        ?
+        [
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "applications"),
+            "/usr/local/share/applications",
+            "/usr/share/applications",
+            "/var/lib/flatpak/exports/share/applications",
+            "/var/lib/snapd/desktop/applications",
+        ]
+        : OperatingSystem.IsMacOS()
         ?
         [
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications"),
@@ -576,7 +585,7 @@ public partial class MainWindow : Window
 
         var roots = StartMenuRoots;
         var mainGroupName = Strings.MainGroupName;
-        Task.Run(() => new StartMenuScanner(AppEntrySources.ForCurrentPlatform()).Scan(roots, mainGroupName)).ContinueWith(
+        Task.Run(() => ProgramScan.Run(roots, mainGroupName)).ContinueWith(
             task =>
             {
                 var groups = task.IsCompletedSuccessfully ? task.Result : [];
@@ -1422,7 +1431,7 @@ public partial class MainWindow : Window
     {
         var roots = StartMenuRoots;
         var mainGroupName = Strings.MainGroupName;
-        var scanned = await Task.Run(() => new StartMenuScanner(AppEntrySources.ForCurrentPlatform()).Scan(roots, mainGroupName));
+        var scanned = await Task.Run(() => ProgramScan.Run(roots, mainGroupName));
         var result = StartMenuMerge.Merge(_groups.Select(g => g.Vm.ToModel()).ToList(), scanned);
         if (result.AddedGroups == 0 && result.AddedItems == 0)
         {

@@ -9,7 +9,8 @@ re-implementation of the original (Progman); the window title stays
 "Program Manager" / "プログラム マネージャ" exactly as in the original.
 It runs on Windows and macOS, and **keeps the Windows 3.1 look and behaviour on
 both** (no global menu bar, no traffic light buttons, no other macOS-native
-conventions).
+conventions). Linux (X11 / Wayland through Avalonia) is supported as a JIT build
+from source.
 
 ## Project layout
 
@@ -40,6 +41,7 @@ conventions).
   |---|---|
   | Windows | The Start Menu `Programs` folders (user and common) |
   | macOS | `~/Applications`, `/Applications`, `/System/Applications` |
+  | Linux | `~/.local/share/applications`, `/usr/local/share/applications`, `/usr/share/applications`, the Flatpak and Snap export folders |
 
 - Each top-level folder becomes one group, shown in an MDI child window.
 - Entries directly under a root go into the **Main** group, following the
@@ -61,6 +63,18 @@ conventions).
   becomes an item in the Main group rather than a group of its own. The display
   name is the bundle name without `.app` (no localized `CFBundleDisplayName`
   resolution).
+- Linux has no folder hierarchy for programs: `.desktop` files sit side by side
+  and carry their place in `Categories`. `DesktopEntryScanner` therefore groups
+  by the first main category it recognises (Utility → Accessories, Game →
+  Games, Development → Programming, Network → Internet, AudioVideo / Audio /
+  Video → Multimedia, Settings → Preferences, System → System Tools, plus
+  Office, Graphics and Education; anything else → Other). File managers,
+  terminal emulators and `lxqt-config.desktop` go to Main. Entries with
+  `NoDisplay` / `Hidden`, non-`Application` types, and entries excluded by
+  `OnlyShowIn` / `NotShowIn` for `XDG_CURRENT_DESKTOP` are skipped. The desktop
+  file id (path below the root, `/` → `-`) decides overrides: the first root
+  wins, so a user copy can replace or hide a system entry. The display name is
+  the unlocalized `Name`.
 - Groups are sorted alphabetically with Main first; items are sorted
   alphabetically.
 - Icons are loaded at 32x32, one after another on a dedicated background thread.
@@ -71,13 +85,20 @@ conventions).
   the `.icns` that `CFBundleIconFile` in `Contents/Info.plist` points at
   (`IcnsDecoder`: PNG chunks are used as they are, the older RLE 24-bit and ARGB
   chunks are expanded to BGRA, and the representation closest to 32px wins).
+  On Linux `FreedesktopIconLookup` resolves the entry's `Icon` to a PNG: the
+  user's theme (LXQt `icon_theme`, GTK 3 `gtk-icon-theme-name`, KDE `Theme`),
+  the themes it `Inherits`, then `hicolor`, then the `pixmaps` folders, taking
+  the size closest to 32px. SVG-only icons are skipped (Avalonia has no SVG
+  decoder without an extra dependency).
   When no icon can be obtained, the hand-drawn group icon art is used instead.
 
 ### Launching applications
 - Double-click an item, or select it and press Enter / File → Open. Windows hands
   the shortcut to `UseShellExecute` as it is; macOS passes `.app` bundles and
   documents to `open` (the same as double-clicking in Finder) and starts
-  executable files directly.
+  executable files directly. Linux launches `.desktop` entries with
+  `gio launch`, which applies the Exec line, `Terminal=true` and startup
+  notification the way the desktop's own menu does.
 - File → Run...: a dialog with a command line box, a Run Minimized check box and
   Browse...
 - Options → Minimize on Use minimizes the main window when something is launched.
@@ -113,7 +134,7 @@ conventions).
 
 ### Importing from the program folders (File → Refresh from ...)
 - The menu wording follows the platform (Windows: Refresh from Start Menu,
-  macOS: Refresh from Applications).
+  macOS and Linux: Refresh from Applications).
 - The program folders are scanned again, and only the groups and items that are
   missing from `Groups.ini` (matched by name, case-insensitively) are added; the
   counts are then reported.
@@ -295,8 +316,8 @@ conventions).
   writable (App Translocation, a read-only volume), the app falls back to
   `~/Library/Application Support/ReProgman`. Writability is decided by actually
   writing a probe file.
-- Windows stays portable-only as before, and silently gives up when it cannot
-  write.
+- Windows and Linux stay portable-only as before, and silently give up when
+  they cannot write.
 - What is saved: the position, size and state of the main window; the position,
   size and state of every group window; the Z order of the groups; the active
   group; and the three Options flags (Auto Arrange, Minimize on Use, Save
@@ -455,8 +476,11 @@ CI runner in particular) does not have.
   - `IAppEntrySource` (`ShortcutFileSource` / `ApplicationBundleSource`): the
     rules for enumerating the program folders
   - `StorageLocation`: stepping out of the `.app` bundle, and the write probe
+  - `ProgramScan`: picks `DesktopEntryScanner` on Linux, where programs are
+    grouped by category rather than by folder
 - In `ReProgman` the branches are limited to `IconLoader` (Windows:
-  `IconExtractor` / macOS: `MacIconLoader`), `ShellLauncher`, `AppStorage`,
+  `IconExtractor` / macOS: `MacIconLoader` / Linux: `LinuxIconLoader`),
+  `ShellLauncher`, `AppStorage`,
   `MainWindow.StartMenuRoots`, `MainWindow.UsesManualResize` and
   `Strings.MenuRefresh`.
 - The P/Invokes are fetching shell icons on Windows, and reading the pointer

@@ -17,6 +17,17 @@ public static class ShellLauncher
             return;
         }
 
+        // Linux menu entries are .desktop files; gio launches them the way the
+        // desktop's own menu does (Exec line, terminal apps, startup notification).
+        if (OperatingSystem.IsLinux() && path.EndsWith(".desktop", StringComparison.Ordinal))
+        {
+            var startInfo = new ProcessStartInfo("gio") { UseShellExecute = false };
+            startInfo.ArgumentList.Add("launch");
+            startInfo.ArgumentList.Add(path);
+            Process.Start(startInfo)?.Dispose();
+            return;
+        }
+
         Process.Start(new ProcessStartInfo(path)
         {
             UseShellExecute = true,
